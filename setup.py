@@ -171,6 +171,10 @@ class CMakeExtension(Extension):
         self.cmake_lists_dir = os.path.abspath(cmake_lists_dir)
 
 
+class PybindExtension(Extension):
+    """CPU extension that needs pybind11 headers only at build time."""
+
+
 class custom_develop(develop):
     def run(self):
         gen_build_info()
@@ -325,26 +329,20 @@ class cmake_build_ext(build_ext):
         except subprocess.CalledProcessError as e:
             raise RuntimeError(f"CMake configuration failed: {e}")
 
-    def build_extensions(self) -> None:
-        cmake_exts = [ext for ext in self.extensions if isinstance(ext, CMakeExtension)]
-        other_exts = [ext for ext in self.extensions if not isinstance(ext, CMakeExtension)]
-
-        # Pure-CPU pybind extensions (e.g. token_repeat pattern) use the stock
-        # setuptools builder and must not go through Ascend CMake.
-        if other_exts:
-            # Defer pybind11 import until we actually compile pure-CPU extensions
-            # (metadata / help / non-ext installs do not need it at import time).
+    def build_extension(self, ext: Extension) -> None:
+        if isinstance(ext, CMakeExtension):
+            return  # CMake targets are built together after the CPU extensions.
+        if isinstance(ext, PybindExtension):
             import pybind11
 
-            pybind_inc = pybind11.get_include()
-            for ext in other_exts:
-                if pybind_inc not in ext.include_dirs:
-                    ext.include_dirs.insert(0, pybind_inc)
-            saved = self.extensions
-            self.extensions = other_exts
-            build_ext.build_extensions(self)
-            self.extensions = saved
+            include = pybind11.get_include()
+            if include not in ext.include_dirs:
+                ext.include_dirs.insert(0, include)
+        super().build_extension(ext)
 
+    def build_extensions(self) -> None:
+        super().build_extensions()
+        cmake_exts = [ext for ext in self.extensions if isinstance(ext, CMakeExtension)]
         if not envs.COMPILE_CUSTOM_KERNELS or not cmake_exts:
             return
         # Ensure that CMake is present and working
@@ -446,7 +444,7 @@ if envs.COMPILE_CUSTOM_KERNELS:
 # without build isolation may lack pybind11 or a C++ toolchain.
 if envs.COMPILE_CUSTOM_KERNELS or importlib.util.find_spec("pybind11") is not None:
     ext_modules.append(
-        Extension(
+        PybindExtension(
             "vllm_ascend.observability.runtime_guard.native_pattern._pattern_native",
             sources=["csrc/observability/pattern_native.cpp"],
             language="c++",
