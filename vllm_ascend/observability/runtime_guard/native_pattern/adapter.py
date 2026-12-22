@@ -23,7 +23,7 @@ import operator
 
 import numpy as np
 
-from vllm_ascend.observability.runtime_guard.native_pattern._pattern_native import Detector
+from vllm_ascend._pattern_native import Detector
 from vllm_ascend.observability.runtime_guard.native_pattern.config import Result
 from vllm_ascend.observability.runtime_guard.native_pattern.rules import load_pattern_rules
 
