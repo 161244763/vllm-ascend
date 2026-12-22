@@ -247,6 +247,18 @@ endif()
 
 target_link_options(vllm_ascend_C PRIVATE "-Wl,-rpath,$ORIGIN:$ORIGIN/lib:$ORIGIN/_cann_ops_custom/vendors/custom_transformer/op_api/lib")
 
+# Build the CPU detector alongside the Ascend extension without linking them.
+pybind11_add_module(_pattern_native NO_EXTRAS csrc/observability/pattern_native.cpp)
+# Keep Torch's bundled pybind11 from shadowing the headers from pybind11::module.
+set_property(TARGET _pattern_native PROPERTY INCLUDE_DIRECTORIES "")
+set_target_properties(_pattern_native PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+# Threshold comparisons require IEEE floating-point semantics.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(_pattern_native PRIVATE -O3 -fno-fast-math)
+endif()
+add_dependencies(vllm_ascend_C _pattern_native)
+install(TARGETS _pattern_native DESTINATION "${VLLM_ASCEND_INSTALL_PATH}")
+
 # A3 shared host Engram uses the optional CANN Fabric-handle API.
 if(SOC_VERSION MATCHES "ascend910_93.*")
   check_cxx_source_compiles("
