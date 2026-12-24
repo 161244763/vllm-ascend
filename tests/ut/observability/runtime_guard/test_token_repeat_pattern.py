@@ -787,7 +787,7 @@ class NativePatternTests(_PatternFixture):
         try:
             from vllm_ascend.observability.runtime_guard.native_pattern import PatternDetector
         except ModuleNotFoundError as exc:
-            if exc.name != "vllm_ascend.observability.runtime_guard.native_pattern._pattern_native":
+            if exc.name != "vllm_ascend._pattern_native":
                 raise
             self.skipTest("native_pattern extension not built with this install")
         from vllm_ascend.observability.runtime_guard.native_pattern.reference import ReferenceDetector

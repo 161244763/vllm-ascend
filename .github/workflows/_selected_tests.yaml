@@ -447,6 +447,12 @@ jobs:
           uv pip install -r requirements-dev.txt
           uv pip install --no-deps flash-linear-attention-npu-a3==26.11.0.dev20261210
           uv pip install -e .
+          # Build only the CPU detector and fail here if the native tests would skip.
+          cmake -S csrc/observability -B build/token_repeat -DCMAKE_BUILD_TYPE=Release \
+            -DPython_EXECUTABLE="$(command -v python)" -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          cmake --build build/token_repeat
+          cmake --install build/token_repeat --prefix "$PWD/vllm_ascend"
+          TORCH_DEVICE_BACKEND_AUTOLOAD=0 python -c "from vllm_ascend._pattern_native import Detector"
 
       - name: Uninstall Triton for 310P tests
         if: ${{ matrix.group.npu_type != 'cpu' && matrix.group.npu_type == '310p' }}
