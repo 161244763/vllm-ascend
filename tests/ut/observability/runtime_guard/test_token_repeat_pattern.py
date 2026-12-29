@@ -17,6 +17,8 @@
 
 import importlib.util
 import json
+import subprocess
+import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -27,6 +29,8 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 from weakref import ref
+
+import pytest
 
 from vllm_ascend.observability.runtime_config.config import RuntimeConfig
 from vllm_ascend.observability.runtime_guard.detector.manager import AfterSampleCpuSnapshot, DetectorManager
@@ -740,8 +744,6 @@ class ResourceValidationTests(unittest.TestCase):
                         rules.load_pattern_rules(str(path))
 
     def test_warmup_covers_sparse_token_ids_and_model_padding(self):
-        import sys
-
         from tokenizers import Tokenizer, decoders, models  # type: ignore[import-untyped]
 
         from vllm_ascend.observability.runtime_guard.detector.pattern_backend import load_pattern_backend
@@ -779,19 +781,50 @@ class ResourceValidationTests(unittest.TestCase):
                 load_pattern_backend(runner, -1)
 
 
+@pytest.fixture(scope="class")
+def native_pattern_extension(request, tmp_path_factory):
+    module = "vllm_ascend._pattern_native"
+    if importlib.util.find_spec(module) is not None:
+        return
+
+    import pybind11
+    from filelock import FileLock
+
+    import vllm_ascend
+
+    # CPU installs skip the Ascend build. Share one temporary build across xdist workers.
+    root = tmp_path_factory.getbasetemp()
+    if hasattr(request.config, "workerinput"):
+        root = root.parent
+    build = root / "pattern-build"
+    prefix = root / "pattern-install"
+    with (
+        FileLock(str(root / "pattern.lock")),
+        patch.object(vllm_ascend, "__path__", [str(prefix), *vllm_ascend.__path__]),
+    ):
+        if importlib.util.find_spec(module) is None:
+            source = Path(__file__).resolve().parents[4] / "csrc" / "observability"
+            options = [
+                "-DCMAKE_BUILD_TYPE=Release",
+                f"-DPython_EXECUTABLE={sys.executable}",
+                f"-Dpybind11_DIR={pybind11.get_cmake_dir()}",
+                f"-DCMAKE_INSTALL_PREFIX={prefix}",
+            ]
+            subprocess.run(["cmake", "-S", source, "-B", build, *options], check=True)
+            subprocess.run(["cmake", "--build", build, "--config", "Release", "--target", "install"], check=True)
+            importlib.invalidate_caches()
+        importlib.import_module(module)
+
+
+@pytest.mark.usefixtures("native_pattern_extension")
 class NativePatternTests(_PatternFixture):
     def setUp(self):
         import numpy as np
 
-        super().setUp()
-        try:
-            from vllm_ascend.observability.runtime_guard.native_pattern import PatternDetector
-        except ModuleNotFoundError as exc:
-            if exc.name != "vllm_ascend._pattern_native":
-                raise
-            self.skipTest("native_pattern extension not built with this install")
+        from vllm_ascend.observability.runtime_guard.native_pattern import PatternDetector
         from vllm_ascend.observability.runtime_guard.native_pattern.reference import ReferenceDetector
 
+        super().setUp()
         self.native, self.reference = PatternDetector, ReferenceDetector
         self.tables: dict[str, np.ndarray] = dict(
             norm=np.arange(256, dtype=np.int32),
@@ -1001,7 +1034,6 @@ class NativePatternTests(_PatternFixture):
                 self.assertEqual((backend.progress(first)[0], backend.progress(second)[0]), (0, 0))
 
     def test_native_feed_events_releases_gil(self):
-        import sys
         from random import Random
 
         det = self.native(self.tables)
