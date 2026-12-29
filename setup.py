@@ -529,7 +529,6 @@ setup(
     packages=find_packages(exclude=("docs", "examples", "tests*", "csrc")),
     package_data={
         "vllm_ascend.observability.ms_metrics": ["config/*.yaml"],
-        "vllm_ascend.observability.runtime_guard.native_pattern": ["resources/pattern.json"],
     },
     python_requires=">=3.10",
     install_requires=get_requirements(),
