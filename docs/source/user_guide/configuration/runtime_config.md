@@ -133,7 +133,7 @@ detector. Remove these keys and set `enabled` to `true`.
 **Reading alerts.** In an incident report, `detail.reason` names the pattern and `detail.rule` gives
 the full rule ID. For example, `exact_x3` with `vllm[32,2000]x3` means a sequence of 32–2,000 raw
 tokens appeared three times in a row. The full rule list is in
-`native_pattern/resources/pattern.json`.
+`native_pattern/pattern_config.py`.
 
 ### logits_finite
 

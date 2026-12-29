@@ -22,6 +22,7 @@ import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, get_ident
@@ -36,6 +37,7 @@ from vllm_ascend.observability.runtime_config.config import RuntimeConfig
 from vllm_ascend.observability.runtime_guard.detector.manager import AfterSampleCpuSnapshot, DetectorManager
 from vllm_ascend.observability.runtime_guard.io import RequestIoSnapshotManager
 from vllm_ascend.observability.runtime_guard.native_pattern import rules
+from vllm_ascend.observability.runtime_guard.native_pattern.pattern_config import PATTERN_RULES
 from vllm_ascend.observability.runtime_guard.state import Incident, RequestGuardStore, WaveTracker
 
 if TYPE_CHECKING:
@@ -706,9 +708,8 @@ class ProductionPatternTests(_PatternFixture):
 
 class ResourceValidationTests(unittest.TestCase):
     def test_pattern_rule_loading(self):
-        contents = (Path(rules.__file__).parent / "resources" / "pattern.json").read_text(encoding="utf-8")
         with TemporaryDirectory() as tmp:
-            cfg = json.loads(contents)
+            cfg = deepcopy(PATTERN_RULES)
             first = cfg["exact"][0]
             first["reason"] = first.pop("rule_id")
             legacy = Path(tmp) / "legacy.json"
@@ -725,7 +726,7 @@ class ResourceValidationTests(unittest.TestCase):
                 ("exact", "copies", 2**31),
             ):
                 with self.subTest(key=key):
-                    cfg = json.loads(contents)
+                    cfg = deepcopy(PATTERN_RULES)
                     target = cfg["exact"][0] if section == "exact" else cfg[section]
                     target[key] = value
                     path = Path(tmp) / f"{key}.json"
@@ -736,7 +737,7 @@ class ResourceValidationTests(unittest.TestCase):
             # Keep the overflowing numbers as JSON literals instead of serializing them as Infinity.
             for op, literal in (("ge", "1e999"), ("le", "-1e999"), ("ge", "9" * 400)):
                 with self.subTest(op=op, literal=literal):
-                    cfg = json.loads(contents)
+                    cfg = deepcopy(PATTERN_RULES)
                     cfg["feature_rules"][0]["all"] = [{"f": 0, op: "LIMIT"}]
                     path = Path(tmp) / f"{op}.json"
                     path.write_text(json.dumps(cfg).replace('"LIMIT"', literal), encoding="utf-8")
@@ -1076,7 +1077,7 @@ class NativePatternTests(_PatternFixture):
         from random import Random
 
         # Check only the last 4-gram for novelty at each 64-token boundary.
-        cfg = json.loads(Path(rules.load_pattern_rules()["path"]).read_text(encoding="utf-8"))
+        cfg = deepcopy(PATTERN_RULES)
         cfg["feature_windows"]["novel_n4"] = 1
         cfg["feature_rules"] = [dict(title="repeat", rule_id="repeat", persist=1, all=[{"f": 2, "le": 0}])]
         with TemporaryDirectory() as tmp:
