@@ -784,7 +784,7 @@ class ResourceValidationTests(unittest.TestCase):
 
 @pytest.fixture(scope="class")
 def native_pattern_extension(request, tmp_path_factory):
-    module = "vllm_ascend._pattern_native"
+    module = "vllm_ascend.token_repeat_native"
     if importlib.util.find_spec(module) is not None:
         return
 

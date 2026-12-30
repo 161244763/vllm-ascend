@@ -569,7 +569,7 @@ struct Detector {
   }
 };
 
-PYBIND11_MODULE(_pattern_native, m) {
+PYBIND11_MODULE(token_repeat_native, m) {
   py::class_<State, std::shared_ptr<State>>(m, "State")
       .def_readonly("t", &State::t)
       .def_readonly("fired_at", &State::fired_at)
